@@ -1,11 +1,21 @@
 import { expect, test } from 'bun:test'
-import { collection } from '../src/collection.ts'
+import { z } from 'zod'
+import { collection, previewInput } from '../src/collection.ts'
 import { StudyError } from '../src/contracts.ts'
 import { createMaiMemo } from '../src/maimemo.ts'
 import type { Book, BookContent, NotepadClient } from '../src/notepad-client.ts'
 import { openSqlite } from '../src/sqlite.ts'
 
 const origin = 'https://example.invalid'
+
+test('标题校验留在服务端，工具清单不依赖客户端的 Unicode 正则支持', () => {
+  const schema = z.toJSONSchema(previewInput)
+  expect(JSON.stringify(schema)).not.toContain('\\p{')
+  expect(previewInput.safeParse({ title: 'Capital', words: ['river'] }).success).toBe(true)
+  for (const title of [' ', '首行\n次行', '生词\u202e', '一\u2028二']) {
+    expect(previewInput.safeParse({ title, words: ['river'] }).success).toBe(false)
+  }
+})
 const append = { notepadId: 'book', words: ['BOOK', 'river', 'River', ' ice   cream '] }
 const create = { title: '阅读', words: ['river', 'River', 'planet'] }
 

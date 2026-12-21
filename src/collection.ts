@@ -9,10 +9,12 @@ const spelling = z
   .max(80)
   .regex(/^ *[a-zA-Z]+(?:[ '’-]+[a-zA-Z]+)* *$/)
 const bookId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
+// JSON Schema 不保留正则的 u 标志，部分客户端会误拒含 C 或 p 的标题。
 const title = z
   .string()
+  .min(1)
   .max(60)
-  .regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u)
+  .refine((value) => value.trim().length > 0 && !/[\p{C}\p{Zl}\p{Zp}]/u.test(value))
 export const previewInput = z.strictObject({
   words: z.array(spelling).min(1).max(50),
   title: title.optional().describe('新建未发布的词本时填写标题。'),
@@ -138,8 +140,7 @@ export function collection(
     const parsed = previewInput.safeParse(input)
     if (!parsed.success) throw new StudyError('INVALID_INPUT')
     const { title, notepadId, words } = parsed.data
-    if ((title === undefined) === (notepadId === undefined) || title?.trim() === '')
-      throw new StudyError('INVALID_INPUT')
+    if ((title === undefined) === (notepadId === undefined)) throw new StudyError('INVALID_INPUT')
     const owner = await scope()
     const book = notepadId ? await client.read(notepadId) : undefined
     const name = book?.title ?? title?.trim() ?? ''
