@@ -1,0 +1,88 @@
+import { z } from 'zod'
+
+export const feedbackSchema = z.enum([
+  'FAMILIAR',
+  'VAGUE',
+  'FORGET',
+  'WELL_FAMILIAR',
+  'CANCEL_WELL_FAMILIAR',
+])
+export const countSchema = z.int().nonnegative()
+export const progressInput = z.strictObject({})
+export const wordsInput = z.strictObject({
+  finished: z.boolean().optional().describe('是否已完成。筛选首次反馈时只能查已完成词。'),
+  isNew: z.boolean().optional().describe('true 查新学词，false 查复习词。省略则都查。'),
+  firstResponse: z
+    .array(feedbackSchema)
+    .min(1)
+    .max(5)
+    .optional()
+    .describe('当天首次反馈，任选一种或多种，不重复。FORGET 为忘记，VAGUE 为模糊。'),
+  limit: z.int().min(1).max(100).optional().describe('最多展示多少个词，默认 20。'),
+})
+
+const shared = {
+  source: z.literal('maimemo'),
+  studyDate: z.iso.date().nullable(),
+  fetchedAt: z.iso.datetime().describe('查询时间，不能用来判断上次同步时间。'),
+  syncStatus: z.enum(['unknown', 'synced', 'unsynced']),
+}
+export const progressOutput = z.strictObject({
+  ...shared,
+  finished: countSchema,
+  total: countSchema,
+  remaining: countSchema,
+  studyTimeMs: countSchema,
+})
+export const wordSchema = z.strictObject({
+  vocId: z.string().min(1),
+  spelling: z.string().min(1),
+  isNew: z.boolean(),
+  finished: z.boolean(),
+  firstResponse: feedbackSchema.nullable(),
+})
+export type Word = z.infer<typeof wordSchema>
+export const wordsOutput = z.strictObject({
+  ...shared,
+  words: z.array(wordSchema).max(100),
+  coverage: z.enum(['complete', 'partial', 'unknown']).describe('本次从墨墨拿到的词表是否完整。'),
+  matchedCount: countSchema.describe('已取得的词表中符合条件的词数。'),
+  truncated: z.boolean().describe('是否还有匹配的词因展示上限而未列出。'),
+  unknownFeedbackCount: countSchema.describe('应用首次反馈筛选前，已完成但首次反馈不明的词数。'),
+})
+
+const errors = {
+  INVALID_INPUT: '请检查参数。首次反馈不能重复，也不能和未完成条件一起使用。',
+  NOT_CONFIGURED: '未配置墨墨凭证，请在服务端设置 MAIMEMO_API_TOKEN。',
+  UPSTREAM_AUTH: '墨墨授权无效，请在服务端检查授权后再试。',
+  UPSTREAM_FORBIDDEN: '当前授权无法读取学习记录，请检查权限。',
+  RATE_LIMITED: '墨墨请求过于频繁，请稍后再试。',
+  TIMEOUT: '等待墨墨响应超时，请稍后再试。',
+  UNAVAILABLE: '暂时连不上墨墨服务，请稍后再试。',
+  UPSTREAM_SCHEMA: '墨墨返回的数据与预期不符，暂时无法确认查询结果。',
+  UPSTREAM_ERROR: '墨墨未能完成这次查询。',
+  INTERNAL_ERROR: '连接器处理失败，请稍后再试。',
+}
+export type ErrorCode = keyof typeof errors
+export class StudyError extends Error {
+  readonly code: ErrorCode
+  readonly retryAfterSeconds?: number
+
+  constructor(code: ErrorCode, retryAfterSeconds?: number) {
+    super(errors[code])
+    this.code = code
+    this.retryAfterSeconds = retryAfterSeconds
+  }
+}
+
+export function publicError(error: unknown) {
+  const failure = error instanceof StudyError ? error : new StudyError('INTERNAL_ERROR')
+  const { code, retryAfterSeconds } = failure
+  return {
+    code,
+    message: errors[code],
+    ...(code === 'RATE_LIMITED' && countSchema.safeParse(retryAfterSeconds).success
+      ? { retryAfterSeconds }
+      : {}),
+  }
+}

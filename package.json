@@ -1,0 +1,27 @@
+{
+  "name": "momo-connector",
+  "version": "0.1.0",
+  "description": "通过 MCP 查询墨墨背单词的今日进度和词表",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "start": "bun src/stdio.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src tests",
+    "test": "bun --no-env-file test ./tests",
+    "check": "bun run typecheck && bun run lint && bun run test",
+    "build": "bun --no-env-file build ./src/worker.ts --outdir dist --target browser --minify"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}
