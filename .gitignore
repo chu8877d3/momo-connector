@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 .local/
+*.sqlite*
+*.db
+*.db-*
+*.key
+momo-history*.json
 *.log
 
 # 依赖和构建产物

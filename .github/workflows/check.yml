@@ -16,3 +16,24 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun --no-env-file run check
       - run: bun --no-env-file run build
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 用虚构凭证检查容器启动、鉴权和历史库
+        run: |
+          set -eu
+          key=$(openssl rand -hex 32)
+          printf 'MAIMEMO_API_TOKEN=example\nMOMO_HTTP_TOKEN=%s\n' "$key" > .env.local
+          trap 'docker compose down -v' EXIT
+          docker compose up --build -d --wait --wait-timeout 100
+          url=http://127.0.0.1:8787/mcp
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = 401
+          curl -fsS -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$url" \
+            | grep -q 'get_study_brief'
+          docker compose exec -T momo bun -e "if (!await Bun.file('/data/momo.sqlite').exists() || await Bun.file('/app/.env.local').exists() || process.getuid()===0) process.exit(1)"

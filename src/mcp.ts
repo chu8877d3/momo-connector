@@ -56,7 +56,7 @@ export function createServer(
   reader: StudyReader & RecordReader & MaterialReader,
   history?: HistoryStore,
 ) {
-  const server = new McpServer({ name: 'momo-connector', version: '0.5.0' })
+  const server = new McpServer({ name: 'momo-connector', version: '0.6.0' })
   server.registerTool(
     'get_today_progress',
     {
@@ -220,7 +220,7 @@ export function createServer(
       {
         title: '保存今天的学习快照',
         description:
-          '仅在要求保存快照或执行定时采集时使用。读取墨墨数据，在本人的私有站点保存今天的进度、时长、首次忘记或模糊的词和明日预计复习量。同一天更新同一条记录，保留 90 天。不会修改墨墨。',
+          '仅在要求保存快照或执行定时采集时使用。读取墨墨数据，在当前连接器的历史库保存今天的进度、时长、首次忘记或模糊的词和明日预计复习量。同一天更新同一条记录，保留 90 天。不会修改墨墨。',
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
         inputSchema: progressInput,
         outputSchema: receiptSchema,

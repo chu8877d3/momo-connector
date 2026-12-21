@@ -1,6 +1,14 @@
 # Momo Connector
 
-通过 [MCP](https://modelcontextprotocol.io/) 查询墨墨背单词的学习进度、词表、复习安排和个人笔记。使用[墨墨开放 API](https://open.maimemo.com/)，只读，非官方项目。
+Momo Connector 通过[墨墨开放 API](https://open.maimemo.com/) 读取学习进度、词表、复习安排和个人笔记。它是一个单用户的非官方 [MCP](https://modelcontextprotocol.io/) 服务，不改动墨墨里的数据。可以独立运行，也可以部署到 ChatGPT Sites。
+
+| 接入方式 | 启动方式 | 学习历史 |
+| --- | --- | --- |
+| 本机 stdio | MCP 客户端启动子进程 | 默认关闭，指定 SQLite 文件后启用 |
+| 独立 HTTP | `bun run serve` 或 Docker Compose | 默认使用 SQLite，可选定时采集 |
+| ChatGPT Sites | 在自己的私有站点发布 | 可选 D1 和站点定时任务 |
+
+三个入口共用下列 10 个工具。启用历史后还可以使用[另外 4 个工具](#学习历史)。
 
 | 工具 | 用途 |
 | --- | --- |
@@ -15,7 +23,7 @@
 | `get_notepad_words` | 按词本 ID 读取单词和章节 |
 | `get_practice_candidates` | 为造句、短文或小测挑一组词，附上每个词的入选依据 |
 
-## 本地使用
+## 安装和配置
 
 用 [Bun](https://bun.sh/) 安装依赖。开发时使用的版本是 1.4.5。
 
@@ -26,6 +34,49 @@ bun install --frozen-lockfile
 ```
 
 把 `.env.example` 复制为 `.env.local`，在 `MAIMEMO_API_TOKEN=` 后填入[墨墨个人 Token](https://open.maimemo.com/open/api/v1/tokens/openapi)。不要把 Token 放在启动参数、聊天或 Issue 里。
+
+## 独立 HTTP 服务
+
+```sh
+bun run serve
+```
+
+在支持 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 和自定义请求头的 MCP 客户端里填入以下配置。
+
+| 项目 | 值 |
+| --- | --- |
+| 服务地址 | `http://127.0.0.1:8787/mcp` |
+| 请求头 | `Authorization: Bearer <连接器访问密钥>` |
+
+首次在本机启动时，连接器会把随机密钥写入 `.local/mcp.key`。下次启动沿用这把密钥。只把连接器密钥交给客户端，墨墨 Token 留在服务端。客户端如果只接受 OAuth 登录，目前不能直接接入这个 HTTP 入口。
+
+下面的设置放在 `.env.local` 或服务进程的环境变量里，修改后重启。
+
+| 配置项 | 用法 |
+| --- | --- |
+| `MOMO_HTTP_TOKEN` | 显式指定连接器密钥，优先于本机密钥文件。Docker 和反向代理部署必填 |
+| `MOMO_ADMIN_TOKEN` | 另设一把密钥才会开启 `/history`。浏览器登录用户名为 `momo`，密码为这把管理密钥 |
+| `MOMO_DB_PATH` | HTTP 默认写入 `.local/momo.sqlite`。填 `off` 关闭历史，同时取消管理密钥和定时配置。多个入口共用文件时建议填写绝对路径 |
+| `MOMO_CAPTURE_AT` | 默认不采集。填 `23:30` 表示每天北京时间 23:30 采集。仅独立 HTTP 进程运行定时任务 |
+| `MOMO_HOST`、`MOMO_PORT` | 默认 `127.0.0.1` 和 `8787`。容器内可监听 `0.0.0.0` |
+| `MOMO_PUBLIC_ORIGIN` | 使用 HTTPS 反向代理时填外部来源，如 `https://momo.example.org`，不带路径和结尾斜线。客户端地址另加 `/mcp` |
+
+自行设置密钥时，建议用密码管理器分别生成 64 位随机十六进制字符串。不要复用密钥。服务校验 Host 和请求中的 Origin，本机请用 `127.0.0.1`。远程连接时让 HTTPS 代理保留外部 Host 和 Authorization，后端端口只对代理开放。不要把明文 HTTP 端口暴露到公网。
+
+`GET /healthz` 只检查进程能否响应。首次连接后可以列出工具并调用 `get_today_progress`，确认墨墨授权可用。
+
+## Docker Compose
+
+复制 `.env.example` 为 `.env.local`，填好 `MAIMEMO_API_TOKEN` 和 `MOMO_HTTP_TOKEN`。已有配置只需补充缺少的项。
+
+```sh
+docker compose up -d --build
+docker compose ps
+```
+
+[Compose 配置](compose.yaml)只把端口映射到宿主机的 `127.0.0.1:8787`，数据库保存在命名卷的 `/data/momo.sqlite`。容器内的监听地址、端口和数据库路径由 Compose 指定。用 `docker compose down` 停止服务，保留数据卷。更换密钥后运行 `docker compose up -d --force-recreate`。
+
+## 本机 stdio
 
 在支持 stdio 的 MCP 客户端中添加服务。下面两个路径都要改成本机的绝对路径。
 
@@ -119,11 +170,11 @@ bun install --frozen-lockfile
 - Sites 单独使用站点密钥。更新 `MAIMEMO_API_TOKEN` 后，保留 `MOMO_OWNER_DIGEST`，重新私有发布，再查一次进度和云词本。本地换新不会改动站点。
 - `UPSTREAM_AUTH` 表示墨墨拒绝了当前凭证，请在墨墨 App 的「开放 API」检查授权。`UPSTREAM_FORBIDDEN` 表示没有读取权限。遇到 `RATE_LIMITED` 请稍后再试。
 
-本地 stdio 和未配置数据库的站点只做实时查询。查询结果会进入所用 AI 客户端的会话，个人笔记和词本内容也一样。停用时移除客户端配置和本地凭证，托管实例还要移除站点密钥。如需撤销授权，请在墨墨端处理。
+查询结果会进入所用 AI 客户端的会话，个人笔记和词本内容也一样。停用时移除客户端配置和本地凭证，托管实例还要移除站点密钥。如需撤销授权，请在墨墨端处理。
 
-## 私有站点的学习历史
+## 学习历史
 
-需要历史记录时，可以在仅本人可见的 Sites 站点绑定 D1 数据库 `DB`，部署时一并应用[建表文件](drizzle/0000_daily_snapshots.sql)。绑定后多出四个工具。连接器只读取墨墨，快照保存在自己的站点里。
+独立服务和 stdio 使用 SQLite。Sites 可以绑定 D1 数据库 `DB`，部署时一并应用[建表文件](drizzle/0000_daily_snapshots.sql)。历史只保存在各自配置的数据库里，不会在不同部署间自动同步。
 
 | 工具 | 用途 |
 | --- | --- |
@@ -138,7 +189,27 @@ bun install --frozen-lockfile
 
 保留范围为今天及之前 89 天。每次采集会清理更早的快照，定时任务停跑时，过期数据不再显示，等下次采集再清理。站点的「学习历史」页可以手动保存、导出 JSON 或清除全部快照。导出文件含个人词汇，请妥善保管。
 
-定时采集需要单独在站点配置任务，指定时区、时间和 `capture_study_snapshot`。停用时先暂停任务，再清除历史，避免下次自动采集重新写入。部署前请核对托管和定时任务的用量限制。
+独立服务到点后会保存并回读。当天启动晚了，会先检查有没有到点后保存的记录，缺少时补采一次。每个数据库只运行一个定时进程。Sites 的任务单独配置，停用时先暂停任务，再清除历史，避免下次采集重新写入。
+
+### 迁移历史
+
+在原站点的 `/history` 导出 JSON，放入新服务的 `.local/` 目录。用下面的命令把记录导入当前 SQLite 库，也可以导出一份新文件核对。命令使用 `MOMO_DB_PATH`，留空时和独立 HTTP 服务共用默认路径。
+
+```sh
+bun run history:import .local/momo-history.json
+bun run history:export .local/momo-history-check.json
+```
+
+只接受版本 1、时区为 `Asia/Shanghai` 的快照文件。同一天保留采集时间较晚的记录，超出 90 天的记录跳过。文件格式不符或含未来时间时整批拒绝。导出不会覆盖已有文件。迁移不会清除原站点数据，也不会切换定时任务。
+
+使用 Docker 时，把文件复制到容器再执行导入。导出时反向复制，注意保护包含词汇的文件。
+
+```sh
+docker compose cp .local/momo-history.json momo:/tmp/momo-history.json
+docker compose exec -T momo bun run history:import /tmp/momo-history.json
+docker compose exec -T momo bun run history:export /tmp/momo-history-check.json
+docker compose cp momo:/tmp/momo-history-check.json .local/momo-history-check.json
+```
 
 ## 自己部署到 ChatGPT Sites
 
@@ -158,6 +229,6 @@ bun install --frozen-lockfile
 - `bun run check` 执行类型检查、Biome 和离线测试，不需要墨墨账号。
 - `bun run build` 构建 ChatGPT Sites 入口，输出到 `dist/worker.js`。本地 stdio 模式不需要这一步。
 
-仓库不包含现成的托管实例。`src/worker.ts` 依赖 Sites 验证身份并写入请求头，只适合仅本人可见的站点。自行部署时需要在服务端设置 `MAIMEMO_API_TOKEN` 和 `MOMO_OWNER_DIGEST` 两个密钥。后者是登录邮箱去掉首尾空白、转小写后按 UTF-8 计算的 SHA-256 十六进制摘要。不要把这个入口直接放在允许用户自行传入身份头的公网服务上。
+`src/worker.ts` 只供 Sites 入口使用，依赖平台验证身份并写入请求头。Sites 需要在服务端设置 `MAIMEMO_API_TOKEN` 和 `MOMO_OWNER_DIGEST` 两个密钥。后者是登录邮箱去掉首尾空白、转小写后按 UTF-8 计算的 SHA-256 十六进制摘要。独立部署请使用 `bun run serve`，不要直接把 Worker 放到公网。
 
 [MIT License](LICENSE)

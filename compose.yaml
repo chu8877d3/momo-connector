@@ -1,0 +1,16 @@
+services:
+  momo:
+    build: .
+    env_file: .env.local
+    environment:
+      MOMO_HOST: 0.0.0.0
+      MOMO_PORT: "8787"
+      MOMO_DB_PATH: /data/momo.sqlite
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - history:/data
+    restart: unless-stopped
+    stop_grace_period: 45s
+volumes:
+  history:

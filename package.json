@@ -1,6 +1,6 @@
 {
   "name": "momo-connector",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "通过 MCP 查询墨墨背单词的学习进度、词表、学习记录和复习安排",
   "license": "MIT",
   "private": true,
@@ -8,6 +8,9 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "start": "bun src/stdio.ts",
+    "serve": "bun src/serve.ts",
+    "history:import": "bun src/archive.ts import",
+    "history:export": "bun src/archive.ts export",
     "auth:check": "bun --no-env-file src/auth.ts check",
     "auth:replace": "bun --no-env-file src/auth.ts replace",
     "typecheck": "tsc --noEmit",
