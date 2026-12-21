@@ -59,7 +59,7 @@ test('私有入口公布九个只读工具，输入校验和错误处理不会�
       return new Response('private-message', { status: 429, headers: { 'retry-after': '12' } })
     if (String(url).endsWith('notes?voc_id=001'))
       return Response.json({ data: { notes: [{ note: '笔记' }] } })
-    if (String(url).endsWith('notepads?limit=20&offset=0'))
+    if (String(url).endsWith('notepads?limit=10&offset=0'))
       return Response.json({ data: { notepads: [{ id: 'a', title: '练习' }] } })
     if (String(url).endsWith('notepads/a'))
       return Response.json({

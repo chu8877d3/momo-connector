@@ -1,3 +1,4 @@
+import { prunePreviews } from './collection.ts'
 import { StudyError } from './contracts.ts'
 import { beijingDate } from './dates.ts'
 import { type HistoryStore, snapshotSchema } from './history.ts'
@@ -25,6 +26,8 @@ export function historyStore(db: Database, now = () => new Date()): HistoryStore
     db.prepare('DELETE FROM daily_snapshots WHERE day < ?').bind(beijingDate(now(), -89))
   return {
     async prune() {
+      // 旧站点尚未建预览表时，仍要按时采集历史。
+      await prunePreviews(db, now()).catch(() => {})
       await access(() => prune().run())
     },
     async range(from, to) {

@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createMcpHandler } from '@modelcontextprotocol/server'
+import type { Collection } from './collection.ts'
+import { collectionRoute } from './collection-route.ts'
 import type { HistoryStore } from './history.ts'
 import { historyPage } from './history-page.ts'
 import { createServer } from './mcp.ts'
@@ -19,12 +21,20 @@ function authorized(header: string | null, scheme: string, expected: string) {
   return received.length === key.length && timingSafeEqual(received, key)
 }
 
-export function httpHandler(reader: Reader, store: HistoryStore | undefined, access: Access) {
-  const mcp = createMcpHandler(() => createServer(reader, store), {
-    legacy: 'stateless',
-    logger: {},
-    maxRequestBodySize: 512 * 1024,
-  })
+export function httpHandler(
+  reader: Reader,
+  store: HistoryStore | undefined,
+  access: Access,
+  collect?: Collection,
+) {
+  const mcp = createMcpHandler(
+    () => createServer(reader, store, access.admin && store ? collect?.preview : undefined),
+    {
+      legacy: 'stateless',
+      logger: {},
+      maxRequestBodySize: 512 * 1024,
+    },
+  )
   const expectedHost = new URL(access.origin).host
   const admin = access.admin && Buffer.from(`momo:${access.admin}`).toString('base64')
   async function route(request: Request) {
@@ -38,10 +48,12 @@ export function httpHandler(reader: Reader, store: HistoryStore | undefined, acc
     )
       return new Response(null, { status: 403 })
     const isMcp = path === '/mcp'
+    const isCollection = collect && (path === '/collect' || path.startsWith('/collect/'))
     const management =
       store &&
       admin &&
-      (path === '/history' ||
+      (isCollection ||
+        path === '/history' ||
         path === '/history/export' ||
         path === '/history/capture' ||
         path === '/history/delete')
@@ -74,6 +86,7 @@ export function httpHandler(reader: Reader, store: HistoryStore | undefined, acc
     })
     if (isMcp) return mcp.fetch(clean)
     if (!store) return new Response(null, { status: 404 })
+    if (isCollection && collect) return collectionRoute(clean, collect)
     return historyPage(clean, store, reader)
   }
   return {

@@ -3,6 +3,7 @@ import { countSchema, feedbackSchema, StudyError, TemporaryReadError } from './c
 import { beijingDate } from './dates.ts'
 import { createMaterialReader } from './material-client.ts'
 import type { MaterialReader } from './materials.ts'
+import { createNotepadClient } from './notepad-client.ts'
 import type { RecordFilter, RecordReader } from './records.ts'
 import type { StudyReader } from './study.ts'
 
@@ -127,10 +128,7 @@ function checkStatus(response: Response, now: () => Date): void {
   }
 }
 
-export function createMaiMemo(
-  token: string | undefined,
-  options: MaiMemoOptions = {},
-): StudyReader & RecordReader & MaterialReader {
+function createTransport(token: string | undefined, options: MaiMemoOptions) {
   const credential = token?.trim()
   const send = options.fetch ?? ((url, init) => fetch(url, init))
   const now = options.now ?? (() => new Date())
@@ -193,6 +191,18 @@ export function createMaiMemo(
     }
   }
 
+  return requestData
+}
+
+export function createBookClient(token: string | undefined, options: MaiMemoOptions = {}) {
+  return createNotepadClient(createTransport(token, options))
+}
+
+export function createMaiMemo(
+  token: string | undefined,
+  options: MaiMemoOptions = {},
+): StudyReader & RecordReader & MaterialReader {
+  const requestData = createTransport(token, options)
   function read(path: ReadPath, body: object = {}) {
     return requestData(path, body)
   }

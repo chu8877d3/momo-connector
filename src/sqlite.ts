@@ -82,6 +82,9 @@ export function openSqlite(filename: string, now = () => new Date()) {
     sql = db
     db.run('PRAGMA busy_timeout = 5000')
     db.transaction(() => {
+      db.exec(
+        readFileSync(new URL('../drizzle/0001_notepad_previews.sql', import.meta.url), 'utf8'),
+      )
       const exists = db
         .query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='daily_snapshots'")
         .get()
@@ -101,6 +104,7 @@ export function openSqlite(filename: string, now = () => new Date()) {
       return imported
     })
     return {
+      database: adapter(db),
       store: historyStore(adapter(db), now),
       close: () => db.close(),
       importHistory(input: unknown) {

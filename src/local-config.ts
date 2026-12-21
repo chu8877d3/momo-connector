@@ -31,7 +31,7 @@ function localKey() {
   }
 }
 
-export function httpConfig(env: Env, fallbackKey = localKey) {
+export function endpoint(env: Env) {
   const hostname = env.MOMO_HOST?.trim() || '127.0.0.1'
   const port = env.MOMO_PORT?.trim() || '8787'
   if (hostname !== '127.0.0.1' && hostname !== '0.0.0.0')
@@ -45,9 +45,16 @@ export function httpConfig(env: Env, fallbackKey = localKey) {
       throw new ConfigError('MOMO_PUBLIC_ORIGIN 只填 HTTPS 来源，不带路径、凭证或结尾斜线。')
   }
   const origin = remote || new URL(`http://127.0.0.1:${port}`).origin
+  return { origin, hostname, port, remote }
+}
+export function httpConfig(env: Env, fallbackKey = localKey) {
+  const { origin, hostname, port, remote } = endpoint(env)
   const db = dbPath(env, 'http')
   const time = env.MOMO_CAPTURE_AT?.trim()
   const admin = env.MOMO_ADMIN_TOKEN?.trim()
+  const collect = env.MOMO_NOTEPAD_WRITES === '1'
+  if (collect && (!admin || !db))
+    throw new ConfigError('启用生词收集需要 SQLite 和单独的 MOMO_ADMIN_TOKEN。')
   if (time && (!db || !isScheduleTime(time)))
     throw new ConfigError('定时采集需要 SQLite，MOMO_CAPTURE_AT 按北京时间填写 HH:mm。')
   if (admin && !db) throw new ConfigError('历史管理页需要启用 SQLite。')
@@ -78,5 +85,6 @@ export function httpConfig(env: Env, fallbackKey = localKey) {
     db,
     time,
     usesKeyFile: !supplied,
+    collect,
   }
 }

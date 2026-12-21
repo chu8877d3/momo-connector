@@ -75,9 +75,20 @@ export function createMaterialReader(read: Read): MaterialReader {
         offset < 0
       )
         throw new StudyError('INVALID_INPUT')
-      const { data, fetchedAt } = await read(`notepads?limit=${limit}&offset=${offset}`)
-      const items = parse(lists.notepads, data).notepads
-      if (items.length > limit) throw new StudyError('UPSTREAM_SCHEMA')
+      // 墨墨会拒绝一次查 20 本的请求。分批取齐客户端要求的这一页。
+      const items = []
+      let fetchedAt = ''
+      while (items.length < limit) {
+        const size = Math.min(10, limit - items.length)
+        const start = offset + items.length
+        if (!Number.isSafeInteger(start)) throw new StudyError('INVALID_INPUT')
+        const page = await read(`notepads?limit=${size}&offset=${start}`)
+        const books = parse(lists.notepads, page.data).notepads
+        if (books.length > size) throw new StudyError('UPSTREAM_SCHEMA')
+        fetchedAt = page.fetchedAt
+        items.push(...books)
+        if (books.length < size) break
+      }
       return { items, fetchedAt }
     },
     async notepad(id) {

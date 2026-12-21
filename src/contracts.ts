@@ -58,6 +58,13 @@ export const wordsOutput = z.strictObject({
 })
 
 const errors = {
+  BOOK_RESTRICTED: '只能追加到未发布的普通云词本。',
+  BOOK_CHANGED: '词本已有变化，请重新预览。',
+  BOOK_EXISTS: '已有同名词本。请换个标题，或按词本编号预览追加。',
+  PREVIEW_EXPIRED: '预览已过期、已处理或不属于当前账号。',
+  PREVIEW_BUSY: '这个词本还有待处理的预览。请先查看确认页，或稍后再试。',
+  PREVIEW_UNAVAILABLE: '暂时无法处理预览，请检查数据库和词本预览配置。',
+  WRITE_UNCERTAIN: '无法确认写入结果，请到墨墨核对后再决定是否重新预览。',
   DATE_CHANGED: '查询时已过北京时间零点，请重新查询。',
   HISTORY_UNAVAILABLE: '暂时无法读写学习历史。请检查数据库配置、目录权限和迁移状态。',
   CAPTURE_CHANGED: '采集期间日期或进度发生变化，本次未保存。请同步后重试。',
