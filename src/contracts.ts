@@ -58,6 +58,8 @@ export const wordsOutput = z.strictObject({
 })
 
 const errors = {
+  HISTORY_UNAVAILABLE: '暂时无法读写学习历史。请检查站点的数据库和迁移状态。',
+  CAPTURE_CHANGED: '采集期间日期或进度发生变化，本次未保存。请同步后重试。',
   INVALID_INPUT: '请检查查询参数、筛选范围和互斥条件。',
   QUERY_TOO_BROAD: '这段时间的复习记录较多，请缩短查询天数后再试。',
   NOT_CONFIGURED: '未配置墨墨凭证，请在服务端设置 MAIMEMO_API_TOKEN。',

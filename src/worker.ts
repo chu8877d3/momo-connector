@@ -1,11 +1,20 @@
 import { createMcpHandler } from '@modelcontextprotocol/server'
+import { historyPage } from './history-page.ts'
+import { type Database, historyStore } from './history-store.ts'
 import { createMaiMemo } from './maimemo.ts'
 import { createServer } from './mcp.ts'
 
 interface SiteEnv {
+  DB?: Database
   MOMO_OWNER_DIGEST?: string
   MAIMEMO_API_TOKEN?: string
 }
+
+// 匿名发现只需要工具声明，不能拿到真实数据库。
+const noAccess = async (): Promise<never> => {
+  throw new Error()
+}
+const discoveryOnly = { range: noAccess, save: noAccess, clear: noAccess }
 
 // 这两个身份头由 Sites 验证后写入。不要在允许外部请求自行设置身份头的入口使用。
 async function isOwner(request: Request, env: SiteEnv) {
@@ -38,13 +47,26 @@ small{font-size:.9rem;color:#47685e}svg{display:block;margin-bottom:1.5rem}
 <section><h2>学习记录</h2><p>查一个词学过几次，或按标签、最近反馈和学习日期挑词练习。</p></section>
 <section><h2>复习安排</h2><p>从明天起最多查 30 天。每个词只统计下一次复习。</p></section>
 <section><h2>云词本和个人笔记</h2><p>按章节查看词本里的单词，也可以查自己写过的释义、例句和助记。</p></section>
-<section><small>仅本人可用 · 只读 · 非官方项目<br>如果数据和 App 对不上，请先打开墨墨并同步。</small></section></main></html>`
+<!--history-->
+<section><small>仅本人可用 · 只读访问墨墨 · 非官方项目<br>如果数据和 App 对不上，请先打开墨墨并同步。</small></section></main></html>`
 
 export default {
-  async fetch(request: Request, env: SiteEnv) {
+  async fetch(request: Request, env: SiteEnv = {}) {
     const path = new URL(request.url).pathname
     if (path === '/' && request.method === 'GET')
-      return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      return new Response(
+        page.replace(
+          '<!--history-->',
+          env.DB
+            ? '<section><h2><a style="color:inherit" href="/history">学习历史 ↗</a></h2><p>查看近七天的变化，保存、导出或清除最近 90 天的快照。</p></section>'
+            : '',
+        ),
+        { headers: { 'content-type': 'text/html; charset=utf-8' } },
+      )
+    if (env.DB && (path === '/history' || path.startsWith('/history/'))) {
+      if (!(await isOwner(request, env))) return new Response(null, { status: 403 })
+      return historyPage(request, historyStore(env.DB), createMaiMemo(env.MAIMEMO_API_TOKEN))
+    }
     if (path !== '/mcp') return new Response(null, { status: 404 })
     if (request.method !== 'POST') return new Response(null, { status: 405 })
     const owner = await isOwner(request, env)
@@ -58,7 +80,11 @@ export default {
         return new Response(null, { status: 403 })
     }
     const handler = createMcpHandler(
-      () => createServer(createMaiMemo(owner ? env.MAIMEMO_API_TOKEN : undefined)),
+      () =>
+        createServer(
+          createMaiMemo(owner ? env.MAIMEMO_API_TOKEN : undefined),
+          env.DB ? (owner ? historyStore(env.DB) : discoveryOnly) : undefined,
+        ),
       { legacy: 'reject' },
     )
     try {

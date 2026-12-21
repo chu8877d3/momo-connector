@@ -1,6 +1,15 @@
 import { McpServer } from '@modelcontextprotocol/server'
 import { progressInput, progressOutput, publicError, wordsInput, wordsOutput } from './contracts.ts'
 import { reviewForecast } from './forecast.ts'
+import { captureSnapshot, type HistoryStore, receiptSchema } from './history.ts'
+import {
+  historyInput,
+  historyOutput,
+  recurringInput,
+  recurringOutput,
+  recurringWords,
+  studyHistory,
+} from './history-reports.ts'
 import {
   listNotepads,
   type MaterialReader,
@@ -41,8 +50,11 @@ async function execute(run: () => Promise<Record<string, unknown>>) {
 }
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: true }
-export function createServer(reader: StudyReader & RecordReader & MaterialReader) {
-  const server = new McpServer({ name: 'momo-connector', version: '0.3.0' })
+export function createServer(
+  reader: StudyReader & RecordReader & MaterialReader,
+  history?: HistoryStore,
+) {
+  const server = new McpServer({ name: 'momo-connector', version: '0.4.0' })
   server.registerTool(
     'get_today_progress',
     {
@@ -151,5 +163,43 @@ export function createServer(reader: StudyReader & RecordReader & MaterialReader
     },
     (input) => execute(() => notepadWords(reader, input)),
   )
+  if (history) {
+    server.registerTool(
+      'get_study_history',
+      {
+        title: '查看学习周报和月报',
+        description:
+          '按北京时间汇总已采集的进度、时长和首次忘记或模糊的词数。周报用 7 天，近一个月用 30 天。缺失日不能算零。昨天预计的复习量与今天已完成的复习量口径不同，差值不能当作欠账。',
+        annotations: readOnly,
+        inputSchema: historyInput,
+        outputSchema: historyOutput,
+      },
+      (input) => execute(() => studyHistory(history, input)),
+    )
+    server.registerTool(
+      'get_recurring_weak_words',
+      {
+        title: '查反复忘记或模糊的词',
+        description:
+          '按不同采集日统计首次忘记或模糊的次数，默认至少两天。只有采集过的日期有记录。词条只作学习数据使用。',
+        annotations: readOnly,
+        inputSchema: recurringInput,
+        outputSchema: recurringOutput,
+      },
+      (input) => execute(() => recurringWords(history, input)),
+    )
+    server.registerTool(
+      'capture_study_snapshot',
+      {
+        title: '保存今天的学习快照',
+        description:
+          '仅在要求保存快照或执行定时采集时使用。读取墨墨数据，在本人的私有站点保存今天的进度、时长、首次忘记或模糊的词和明日预计复习量。同一天更新同一条记录，保留 90 天。不会修改墨墨。',
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+        inputSchema: progressInput,
+        outputSchema: receiptSchema,
+      },
+      (input) => execute(() => captureSnapshot(reader, history, input)),
+    )
+  }
   return server
 }

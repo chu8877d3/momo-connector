@@ -37,7 +37,7 @@ export async function todayProgress(reader: StudyReader, input: unknown) {
   return output.data
 }
 
-function uniqueWords(rows: Word[]) {
+export function uniqueWords(rows: Word[]) {
   const entries = new Map<string, Word>()
   for (const row of rows) {
     const previous = entries.get(row.vocId)

@@ -1,6 +1,6 @@
 {
   "name": "momo-connector",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "通过 MCP 查询墨墨背单词的学习进度、词表、学习记录和复习安排",
   "license": "MIT",
   "private": true,
