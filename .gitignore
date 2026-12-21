@@ -1,11 +1,11 @@
-# Local settings and credentials
+# 本地配置和凭证
 .env
 .env.*
 !.env.example
 .local/
 *.log
 
-# Dependencies and build output
+# 依赖和构建产物
 node_modules/
 dist/
 coverage/
