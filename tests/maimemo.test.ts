@@ -43,7 +43,7 @@ test('两项查询使用固定的 POST 地址、请求体和授权头', async ()
   ])
   for (const { init } of requests) {
     expect(init.method).toBe('POST')
-    expect(init.redirect).toBe('error')
+    expect(init.redirect).toBe('manual')
     const headers = new Headers(init.headers)
     expect(headers.get('authorization')).toBe(`Bearer ${sampleToken}`)
     expect(headers.get('content-type')).toBe('application/json')
@@ -138,7 +138,11 @@ test('没有配置凭证时直接报错', async () => {
 })
 
 test.each([
+  [301, 'UNAVAILABLE'],
   [302, 'UNAVAILABLE'],
+  [303, 'UNAVAILABLE'],
+  [307, 'UNAVAILABLE'],
+  [308, 'UNAVAILABLE'],
   [401, 'UPSTREAM_AUTH'],
   [403, 'UPSTREAM_FORBIDDEN'],
   [408, 'TIMEOUT'],

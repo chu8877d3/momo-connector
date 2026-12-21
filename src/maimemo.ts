@@ -114,7 +114,8 @@ export function createMaiMemo(
             'Content-Type': 'application/json',
           },
           body: readRequests[path],
-          redirect: 'error',
+          // 部分 Worker 不支持 error。让 fetch 停在首个响应，再由 checkStatus 拒绝 3xx。
+          redirect: 'manual',
           signal: controller.signal,
         })
       } catch {
