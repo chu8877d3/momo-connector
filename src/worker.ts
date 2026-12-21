@@ -37,6 +37,7 @@ small{font-size:.9rem;color:#47685e}svg{display:block;margin-bottom:1.5rem}
 <section><h2>学习概览</h2><p>一起看今日进度、计划中的词数和顽固词数。</p></section>
 <section><h2>学习记录</h2><p>查一个词学过几次，或按标签、最近反馈和学习日期挑词练习。</p></section>
 <section><h2>复习安排</h2><p>从明天起最多查 30 天。每个词只统计下一次复习。</p></section>
+<section><h2>云词本和个人笔记</h2><p>按章节查看词本里的单词，也可以查自己写过的释义、例句和助记。</p></section>
 <section><small>仅本人可用 · 只读 · 非官方项目<br>如果数据和 App 对不上，请先打开墨墨并同步。</small></section></main></html>`
 
 export default {

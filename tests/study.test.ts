@@ -23,6 +23,30 @@ function reader(
     },
   }
 }
+test('按首次反馈筛选后再翻页，最后一页没有下一页起点', async () => {
+  const r = reader([
+    word('0', 'FAMILIAR'),
+    word('1', 'FORGET'),
+    word('2', 'VAGUE'),
+    word('3', 'FORGET'),
+  ])
+  const q = { firstResponse: ['FORGET'], limit: 1 }
+  const a = await todayWords(r, q)
+  expect(a).toMatchObject({
+    matchedCount: 2,
+    nextOffset: 1,
+    truncated: true,
+    words: [{ vocId: '1' }],
+  })
+  expect(await todayWords(r, { ...q, offset: a.nextOffset })).toMatchObject({
+    matchedCount: 2,
+    nextOffset: null,
+    truncated: false,
+    words: [{ vocId: '3' }],
+  })
+  expect((await todayWords(r, { offset: 1000 })).words).toEqual([])
+  await expect(todayWords(r, { offset: -1 })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+})
 test('进度保留毫秒值，跨日也不猜测学习日和同步状态', async () => {
   expect(await todayProgress(reader(), {})).toEqual({
     source: 'maimemo',

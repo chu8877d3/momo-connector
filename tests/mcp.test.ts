@@ -43,7 +43,7 @@ test('拒绝匿名、非本人、缺少身份或配置的调用', async () => {
   ).toBe(404)
 })
 
-test('私有入口公布六个只读工具，输入校验和错误处理不会重复请求', async () => {
+test('私有入口公布九个只读工具，输入校验和错误处理不会重复请求', async () => {
   const client = new Client(
     { name: 'test', version: '1.0.0' },
     { versionNegotiation: { mode: { pin: '2026-07-28' } } },
@@ -57,6 +57,14 @@ test('私有入口公布六个只读工具，输入校验和错误处理不会�
     validToken &&= new Headers(init?.headers).get('authorization') === 'Bearer test-only'
     if (failure)
       return new Response('private-message', { status: 429, headers: { 'retry-after': '12' } })
+    if (String(url).endsWith('notes?voc_id=001'))
+      return Response.json({ data: { notes: [{ note: '笔记' }] } })
+    if (String(url).endsWith('notepads?limit=20&offset=0'))
+      return Response.json({ data: { notepads: [{ id: 'a', title: '练习' }] } })
+    if (String(url).endsWith('notepads/a'))
+      return Response.json({
+        data: { notepad: { id: 'a', title: '练习', list: [{ type: 'WORD', word: 'walk' }] } },
+      })
     if (String(url).endsWith('query_study_records')) {
       const query = JSON.parse(String(init?.body))
       const data = query.as_count
@@ -103,11 +111,14 @@ test('私有入口公布六个只读工具，输入校验和错误处理不会�
     await client.connect(transport)
     const { tools } = await client.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'get_notepad_words',
       'get_review_forecast',
       'get_study_overview',
       progress,
       words,
       'get_word_learning_state',
+      'get_word_materials',
+      'list_notepads',
       'search_study_records',
     ])
     for (const tool of tools) {
@@ -168,6 +179,22 @@ test('私有入口公布六个只读工具，输入校验和错误处理不会�
     })
     const forecast = await client.callTool({ name: 'get_review_forecast' })
     expect(forecast.structuredContent).toMatchObject({ total: 0, peakDates: [] })
+    const materials = await client.callTool({
+      name: 'get_word_materials',
+      arguments: { vocId: '001', sections: ['notes'] },
+    })
+    expect(materials.structuredContent).toMatchObject({
+      materialSource: 'personal',
+      notes: { items: ['笔记'] },
+      phrases: null,
+    })
+    expect((await client.callTool({ name: 'list_notepads' })).structuredContent).toMatchObject({
+      notepads: [{ id: 'a', title: '练习' }],
+    })
+    expect(
+      (await client.callTool({ name: 'get_notepad_words', arguments: { notepadId: 'a' } }))
+        .structuredContent,
+    ).toMatchObject({ words: [{ word: 'walk' }] })
     failure = true
     const err = await client.callTool({ name: progress })
     expect(err.isError).toBe(true)
@@ -176,7 +203,7 @@ test('私有入口公布六个只读工具，输入校验和错误处理不会�
     const first = err.content[0]
     if (first?.type !== 'text') throw new Error('没有返回错误说明')
     expect(JSON.parse(first.text)).toMatchObject({ code: 'RATE_LIMITED', retryAfterSeconds: 12 })
-    expect(calls).toBe(10)
+    expect(calls).toBe(13)
     expect(validToken).toBe(true)
   } finally {
     globalThis.fetch = original
@@ -192,7 +219,7 @@ test('本地 stdio 能列出工具，缺少凭证时不提供模拟结果', asyn
   })
   try {
     await client.connect(transport)
-    expect((await client.listTools()).tools).toHaveLength(6)
+    expect((await client.listTools()).tools).toHaveLength(9)
     const result = await client.callTool({ name: progress })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('NOT_CONFIGURED')

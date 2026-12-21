@@ -56,7 +56,7 @@ function uniqueWords(rows: Word[]) {
 export async function todayWords(reader: StudyReader, input: unknown) {
   const query = wordsInput.safeParse(input)
   if (!query.success) throw new StudyError('INVALID_INPUT')
-  const { isNew, firstResponse, limit = 20 } = query.data
+  const { isNew, firstResponse, limit = 20, offset = 0 } = query.data
   const finished = firstResponse ? true : query.data.finished
   if (
     firstResponse &&
@@ -75,14 +75,15 @@ export async function todayWords(reader: StudyReader, input: unknown) {
     if (firstResponse && (!word.firstResponse || !firstResponse.includes(word.firstResponse)))
       continue
     matchedCount++
-    if (words.length < limit) words.push(word)
+    if (matchedCount > offset && words.length < limit) words.push(word)
   }
   const output = wordsOutput.safeParse({
     ...metadata(result.fetchedAt),
     words,
     coverage: result.coverage,
     matchedCount,
-    truncated: matchedCount > words.length,
+    truncated: matchedCount > offset + words.length,
+    nextOffset: matchedCount > offset + words.length ? offset + words.length : null,
     unknownFeedbackCount,
   })
   if (!output.success) throw new StudyError('UPSTREAM_SCHEMA')

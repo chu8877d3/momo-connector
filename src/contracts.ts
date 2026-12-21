@@ -9,7 +9,12 @@ export const feedbackSchema = z.enum([
 ])
 export const countSchema = z.int().nonnegative()
 export const progressInput = z.strictObject({})
+export const recordOffset = countSchema
+  .max(1000)
+  .optional()
+  .describe('筛选后跳过的条数。继续查询时保留原条件，传入上次的 nextOffset。')
 export const wordsInput = z.strictObject({
+  offset: recordOffset,
   finished: z.boolean().optional().describe('是否已完成。筛选首次反馈时只能查已完成词。'),
   isNew: z.boolean().optional().describe('true 查新学词，false 查复习词。省略则都查。'),
   firstResponse: z
@@ -45,6 +50,7 @@ export type Word = z.infer<typeof wordSchema>
 export const wordsOutput = z.strictObject({
   ...shared,
   words: z.array(wordSchema).max(100),
+  nextOffset: countSchema.nullable().describe('本次候选中还有匹配项时给出下一页起点。'),
   coverage: z.enum(['complete', 'partial', 'unknown']).describe('本次从墨墨拿到的词表是否完整。'),
   matchedCount: countSchema.describe('已取得的词表中符合条件的词数。'),
   truncated: z.boolean().describe('是否还有匹配的词因展示上限而未列出。'),
@@ -55,7 +61,8 @@ const errors = {
   INVALID_INPUT: '请检查查询参数、筛选范围和互斥条件。',
   QUERY_TOO_BROAD: '这段时间的复习记录较多，请缩短查询天数后再试。',
   NOT_CONFIGURED: '未配置墨墨凭证，请在服务端设置 MAIMEMO_API_TOKEN。',
-  UPSTREAM_AUTH: '墨墨授权无效，请在服务端检查授权后再试。',
+  UPSTREAM_AUTH:
+    '墨墨拒绝了当前凭证。请在墨墨 App 的「开放 API」检查授权，必要时更换服务端密钥并重启或重新发布。请勿在聊天中发送 Token。',
   UPSTREAM_FORBIDDEN: '当前授权无法读取学习记录，请检查权限。',
   RATE_LIMITED: '墨墨请求过于频繁，请稍后再试。',
   TIMEOUT: '等待墨墨响应超时，请稍后再试。',

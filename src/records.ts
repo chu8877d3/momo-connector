@@ -96,7 +96,9 @@ export async function searchRecords(reader: RecordReader, input: unknown) {
   checkIds(result.records)
   const scannedCount = result.records.length
   const matched = result.records.filter((row) => matches(row, q))
-  const records = matched.slice(0, q.limit ?? 20)
+  const offset = q.offset ?? 0
+  const records = matched.slice(offset, offset + (q.limit ?? 20))
+  const end = offset + records.length
   const coverage =
     !total || total.count < scannedCount
       ? 'unknown'
@@ -109,7 +111,8 @@ export async function searchRecords(reader: RecordReader, input: unknown) {
     scannedCount,
     matchedCount: matched.length,
     coverage,
-    truncated: matched.length > records.length,
+    truncated: matched.length > end,
+    nextOffset: matched.length > end ? end : null,
   })
 }
 

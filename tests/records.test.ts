@@ -89,6 +89,18 @@ test('上游没取全和客户端少展示分别标记，熟知标签在本地�
     truncated: true,
   })
   expect(result.records).toHaveLength(20)
+  expect(result.nextOffset).toBe(20)
+  const last = await searchRecords(reader(first, 1500), {
+    tag: 'WELL_FAMILIAR',
+    offset: result.nextOffset,
+  })
+  expect(last).toMatchObject({
+    nextOffset: null,
+    coverage: 'partial',
+    matchedCount: 30,
+    truncated: false,
+  })
+  expect(last.records).toEqual(first.slice(990))
   expect((await searchRecords(reader([row], 0), {})).coverage).toBe('unknown')
   expect((await searchRecords(reader([]), {})).coverage).toBe('complete')
 })

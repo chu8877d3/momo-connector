@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { countSchema, feedbackSchema, progressOutput, shared } from './contracts.ts'
+import { countSchema, feedbackSchema, progressOutput, recordOffset, shared } from './contracts.ts'
 
 const selectors = {
   spellings: z
@@ -18,6 +18,7 @@ const selectors = {
 export const stateInput = z.strictObject(selectors)
 export const searchInput = z.strictObject({
   ...selectors,
+  offset: recordOffset,
   tag: z
     .enum(['STICKING', 'WELL_FAMILIAR'])
     .optional()
@@ -61,6 +62,7 @@ export const searchOutput = z.strictObject({
   ...shared,
   records: z.array(record).max(100),
   scannedCount: countSchema,
+  nextOffset: countSchema.nullable(),
   matchedCount: countSchema,
   coverage: z.enum(['complete', 'partial', 'unknown']).describe('候选记录是否取全。'),
   truncated: z.boolean().describe('匹配的记录是否超过展示上限。'),

@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { countSchema, feedbackSchema, StudyError } from './contracts.ts'
 import { beijingDate } from './dates.ts'
+import { createMaterialReader } from './material-client.ts'
+import type { MaterialReader } from './materials.ts'
 import type { RecordFilter, RecordReader } from './records.ts'
 import type { StudyReader } from './study.ts'
 
-const baseUrl = 'https://open.maimemo.com/open/api/v1/memo/study/'
+const baseUrl = 'https://open.maimemo.com/open/api/v1/memo/'
 const wordLimit = 1000
-type ReadPath = 'get_study_progress' | 'get_today_items' | 'query_study_records'
+type ReadPath = 'study/get_study_progress' | 'study/get_today_items' | 'study/query_study_records'
 
 const envelopeSchema = z.object({
   success: z.boolean().optional(),
@@ -127,13 +129,13 @@ function checkStatus(response: Response, now: () => Date): void {
 export function createMaiMemo(
   token: string | undefined,
   options: MaiMemoOptions = {},
-): StudyReader & RecordReader {
+): StudyReader & RecordReader & MaterialReader {
   const credential = token?.trim()
   const send = options.fetch ?? ((url, init) => fetch(url, init))
   const now = options.now ?? (() => new Date())
   const timeoutMs = options.timeoutMs ?? 20_000
 
-  async function read(path: ReadPath, requestBody: object = {}) {
+  async function requestData(path: string, requestBody?: object) {
     if (!credential) throw new StudyError('NOT_CONFIGURED')
 
     const controller = new AbortController()
@@ -149,7 +151,7 @@ export function createMaiMemo(
       let response: Response
       try {
         response = await send(baseUrl + path, {
-          method: 'POST',
+          method: requestBody ? 'POST' : 'GET',
           headers: {
             Authorization: `Bearer ${credential}`,
             'Content-Type': 'application/json',
@@ -190,9 +192,14 @@ export function createMaiMemo(
     }
   }
 
+  function read(path: ReadPath, body: object = {}) {
+    return requestData(path, body)
+  }
+
   return {
+    ...createMaterialReader(requestData),
     async progress() {
-      const { data, fetchedAt } = await read('get_study_progress')
+      const { data, fetchedAt } = await read('study/get_study_progress')
       const result = progressSchema.safeParse(data)
       if (!result.success) throw new StudyError('UPSTREAM_SCHEMA')
       const { finished, total, study_time } = result.data.progress
@@ -200,7 +207,7 @@ export function createMaiMemo(
     },
 
     async words() {
-      const { data, fetchedAt } = await read('get_today_items', { limit: wordLimit })
+      const { data, fetchedAt } = await read('study/get_today_items', { limit: wordLimit })
       const result = wordsSchema.safeParse(data)
       if (!result.success) throw new StudyError('UPSTREAM_SCHEMA')
       const words = result.data.today_items.map((item) => ({
@@ -214,7 +221,7 @@ export function createMaiMemo(
     },
 
     async records(filter) {
-      const { data, fetchedAt } = await read('query_study_records', {
+      const { data, fetchedAt } = await read('study/query_study_records', {
         ...recordCriteria(filter),
         limit: wordLimit,
       })
@@ -235,7 +242,7 @@ export function createMaiMemo(
     },
 
     async count(filter) {
-      const { data, fetchedAt } = await read('query_study_records', {
+      const { data, fetchedAt } = await read('study/query_study_records', {
         ...recordCriteria(filter),
         as_count: true,
       })
