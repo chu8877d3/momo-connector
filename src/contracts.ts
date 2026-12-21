@@ -21,7 +21,7 @@ export const wordsInput = z.strictObject({
   limit: z.int().min(1).max(100).optional().describe('最多展示多少个词，默认 20。'),
 })
 
-const shared = {
+export const shared = {
   source: z.literal('maimemo'),
   studyDate: z.iso.date().nullable(),
   fetchedAt: z.iso.datetime().describe('查询时间，不能用来判断上次同步时间。'),
@@ -52,7 +52,8 @@ export const wordsOutput = z.strictObject({
 })
 
 const errors = {
-  INVALID_INPUT: '请检查参数。首次反馈不能重复，也不能和未完成条件一起使用。',
+  INVALID_INPUT: '请检查查询参数、筛选范围和互斥条件。',
+  QUERY_TOO_BROAD: '这段时间的复习记录较多，请缩短查询天数后再试。',
   NOT_CONFIGURED: '未配置墨墨凭证，请在服务端设置 MAIMEMO_API_TOKEN。',
   UPSTREAM_AUTH: '墨墨授权无效，请在服务端检查授权后再试。',
   UPSTREAM_FORBIDDEN: '当前授权无法读取学习记录，请检查权限。',

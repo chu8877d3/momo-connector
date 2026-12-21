@@ -1,11 +1,15 @@
 # Momo Connector
 
-通过 [MCP](https://modelcontextprotocol.io/) 查询墨墨背单词的今日进度和词表。使用[墨墨开放 API](https://open.maimemo.com/)，只读，非官方项目。
+通过 [MCP](https://modelcontextprotocol.io/) 查询墨墨背单词的学习进度、词表和复习安排。使用[墨墨开放 API](https://open.maimemo.com/)，只读，非官方项目。
 
 | 工具 | 用途 |
 | --- | --- |
 | `get_today_progress` | 查看完成数、计划总数、剩余词数和学习时长（毫秒） |
 | `get_today_words` | 按新学、复习、完成状态和当天首次反馈筛选词汇 |
+| `get_study_overview` | 一起查看今日进度、计划中的词数和顽固词数 |
+| `get_word_learning_state` | 按拼写或 ID 查学习次数、最近反馈和下次学习日期 |
+| `search_study_records` | 按标签、最近反馈、学习次数和日期组合筛选 |
+| `get_review_forecast` | 查看从明天起每天安排了多少词，哪几天最多 |
 
 ## 本地使用
 
@@ -34,7 +38,7 @@ bun install --frozen-lockfile
 
 也可以在项目目录运行 `bun run start`。进程会等客户端从标准输入发来请求，不会打开网页。
 
-## 查询范围
+## 今日进度和词表
 
 `get_today_progress` 传 `{}` 即可。下面的参数用于查询已完成词里，今天第一次选了「忘记」或「模糊」的词。
 
@@ -47,7 +51,26 @@ bun install --frozen-lockfile
 
 查新学词用 `isNew: true`，复习词用 `isNew: false`。查未完成词用 `finished: false`，此时不能同时筛选首次反馈。
 
-每次最多从墨墨取 1000 条，筛选后默认展示 20 条，`limit` 可设为 1 到 100。`matchedCount` 统计本次取到的匹配项，`truncated` 表示是否因展示上限省略了部分结果。`coverage` 为 `unknown` 时，无法确认当天词表是否已取全。
+## 学习记录和复习安排
+
+查指定词时，给 `get_word_learning_state` 传 `{"spellings": ["bank", "river"]}`，也可以单独传 `vocIds`。每次最多查 20 个。拼写会同时查原样和小写形式。没查到的词列在 `unmatched` 里。
+
+比如要找学过至少 5 次、最近一次仍选了「忘记」或「模糊」的顽固词，给 `search_study_records` 传下面的参数。
+
+```json
+{
+  "tag": "STICKING",
+  "minStudyCount": 5,
+  "lastResponse": ["FORGET", "VAGUE"],
+  "limit": 10
+}
+```
+
+顽固词按墨墨的标签筛选。学习次数每天最多计一次。`lastResponse` 只反映最近一次反馈，无法据此还原历次答题情况。查熟知词用 `WELL_FAMILIAR`。上次和下次学习日期分别用 `lastStudyFrom`、`lastStudyTo` 和 `nextStudyFrom`、`nextStudyTo` 限定，格式为 `YYYY-MM-DD`，按北京时间算，含首尾两天。
+
+今日词表和学习记录检索每次最多取 1000 条候选，默认展示 20 条，`limit` 可设为 1 到 100。`matchedCount` 只统计本次查到的匹配项。`coverage` 为 `partial` 或 `unknown` 时，可能还有没查到的词。`truncated` 只表示匹配项超过了展示上限。
+
+`get_study_overview` 传 `{}` 即可。计划中的词数包含还没学会的词。`get_review_forecast` 默认查未来 7 天，可传 `{"days": 30}`，范围为 1 到 30 天。每个词只计下一次复习，之后追加的轮次不会提前算进去。遇到 `QUERY_TOO_BROAD` 时请缩短查询天数。
 
 ## 数据和授权
 

@@ -16,7 +16,7 @@ export interface StudyReader {
   }>
 }
 
-const metadata = (fetchedAt: string) => ({
+export const metadata = (fetchedAt: string) => ({
   source: 'maimemo' as const,
   studyDate: null,
   fetchedAt,

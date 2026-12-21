@@ -43,7 +43,7 @@ test('拒绝匿名、非本人、缺少身份或配置的调用', async () => {
   ).toBe(404)
 })
 
-test('私有入口只公布两个只读工具，输入校验和错误处理不会重复请求', async () => {
+test('私有入口公布六个只读工具，输入校验和错误处理不会重复请求', async () => {
   const client = new Client(
     { name: 'test', version: '1.0.0' },
     { versionNegotiation: { mode: { pin: '2026-07-28' } } },
@@ -57,6 +57,23 @@ test('私有入口只公布两个只读工具，输入校验和错误处理不�
     validToken &&= new Headers(init?.headers).get('authorization') === 'Bearer test-only'
     if (failure)
       return new Response('private-message', { status: 429, headers: { 'retry-after': '12' } })
+    if (String(url).endsWith('query_study_records')) {
+      const query = JSON.parse(String(init?.body))
+      const data = query.as_count
+        ? { count: query.next_study_date ? 0 : 1 }
+        : {
+            records: [
+              {
+                voc_id: '001',
+                voc_spelling: 'walk',
+                add_date: '2025-12-31T16:00:00Z',
+                study_count: 3,
+                tags: ['STICKING'],
+              },
+            ],
+          }
+      return Response.json({ success: true, data })
+    }
     const data = String(url).endsWith('get_study_progress')
       ? { progress: { finished: 2, total: 3, study_time: 5000 } }
       : {
@@ -85,7 +102,14 @@ test('私有入口只公布两个只读工具，输入校验和错误处理不�
   try {
     await client.connect(transport)
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual([progress, words])
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'get_review_forecast',
+      'get_study_overview',
+      progress,
+      words,
+      'get_word_learning_state',
+      'search_study_records',
+    ])
     for (const tool of tools) {
       expect(tool.annotations?.readOnlyHint).toBe(true)
       expect(tool.inputSchema.additionalProperties).toBe(false)
@@ -106,6 +130,13 @@ test('私有入口只公布两个只读工具，输入校验和错误处理不�
     expect((await client.callTool({ name: progress, arguments: { url: endpoint } })).isError).toBe(
       true,
     )
+    for (const [name, args] of [
+      ['get_word_learning_state', {}],
+      ['search_study_records', { minStudyCount: 3, maxStudyCount: 2 }],
+      ['get_review_forecast', { days: 31 }],
+      ['get_study_overview', { token: 'other' }],
+    ] as const)
+      expect((await client.callTool({ name, arguments: args })).isError).toBe(true)
     expect(calls).toBe(0)
     const p = await client.callTool({ name: progress })
     expect(p.structuredContent).toMatchObject({ finished: 2, remaining: 1, studyTimeMs: 5000 })
@@ -116,6 +147,27 @@ test('私有入口只公布两个只读工具，输入校验和错误处理不�
       coverage: 'unknown',
     })
     expect(w.content).toEqual([{ type: 'text', text: JSON.stringify(w.structuredContent) }])
+    const state = await client.callTool({
+      name: 'get_word_learning_state',
+      arguments: { spellings: ['walk'] },
+    })
+    expect(state.structuredContent).toMatchObject({
+      unmatched: [],
+      records: [{ vocId: '001', addDate: '2026-01-01' }],
+    })
+    const search = await client.callTool({
+      name: 'search_study_records',
+      arguments: { tag: 'STICKING' },
+    })
+    expect(search.structuredContent).toMatchObject({ coverage: 'complete', matchedCount: 1 })
+    const overview = await client.callTool({ name: 'get_study_overview' })
+    expect(overview.structuredContent).toMatchObject({
+      plannedCount: 1,
+      stickingCount: 1,
+      today: { remaining: 1 },
+    })
+    const forecast = await client.callTool({ name: 'get_review_forecast' })
+    expect(forecast.structuredContent).toMatchObject({ total: 0, peakDates: [] })
     failure = true
     const err = await client.callTool({ name: progress })
     expect(err.isError).toBe(true)
@@ -124,7 +176,7 @@ test('私有入口只公布两个只读工具，输入校验和错误处理不�
     const first = err.content[0]
     if (first?.type !== 'text') throw new Error('没有返回错误说明')
     expect(JSON.parse(first.text)).toMatchObject({ code: 'RATE_LIMITED', retryAfterSeconds: 12 })
-    expect(calls).toBe(3)
+    expect(calls).toBe(10)
     expect(validToken).toBe(true)
   } finally {
     globalThis.fetch = original
@@ -140,7 +192,7 @@ test('本地 stdio 能列出工具，缺少凭证时不提供模拟结果', asyn
   })
   try {
     await client.connect(transport)
-    expect((await client.listTools()).tools).toHaveLength(2)
+    expect((await client.listTools()).tools).toHaveLength(6)
     const result = await client.callTool({ name: progress })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('NOT_CONFIGURED')

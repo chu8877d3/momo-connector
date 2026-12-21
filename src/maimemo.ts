@@ -1,13 +1,12 @@
 import { z } from 'zod'
 import { countSchema, feedbackSchema, StudyError } from './contracts.ts'
+import { beijingDate } from './dates.ts'
+import type { RecordFilter, RecordReader } from './records.ts'
 import type { StudyReader } from './study.ts'
 
 const baseUrl = 'https://open.maimemo.com/open/api/v1/memo/study/'
 const wordLimit = 1000
-const readRequests = {
-  get_study_progress: '{}',
-  get_today_items: JSON.stringify({ limit: wordLimit }),
-}
+type ReadPath = 'get_study_progress' | 'get_today_items' | 'query_study_records'
 
 const envelopeSchema = z.object({
   success: z.boolean().optional(),
@@ -36,11 +35,53 @@ const wordsSchema = z.object({
     )
     .max(wordLimit),
 })
+const timestamp = z.iso
+  .datetime({ offset: true })
+  .transform((value) => beijingDate(new Date(value)))
+  .pipe(z.iso.date())
+const optionalDate = timestamp.nullish().transform((value) => value ?? null)
+const recordsSchema = z.object({
+  records: z
+    .array(
+      z.object({
+        voc_id: z.string().min(1),
+        voc_spelling: z.string().min(1),
+        add_date: timestamp,
+        first_study_date: optionalDate,
+        last_study_date: optionalDate,
+        next_study_date: optionalDate,
+        last_response: z.unknown().optional(),
+        study_count: countSchema,
+        tags: z.array(z.string().min(1)),
+      }),
+    )
+    .max(wordLimit),
+})
+const recordsCountSchema = z.object({ count: countSchema })
 
 interface MaiMemoOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   now?: () => Date
   timeoutMs?: number
+}
+
+function recordCriteria(filter: RecordFilter) {
+  const { spellings, vocIds, sticking, nextStudyFrom, nextStudyTo } = filter
+  // 墨墨按拼写或 ID 查询时，会忽略标签和日期条件。
+  if (spellings) return { spellings }
+  if (vocIds) return { voc_ids: vocIds }
+
+  return {
+    ...(sticking ? { tags: ['STICKING'] } : {}),
+    ...(nextStudyFrom || nextStudyTo
+      ? {
+          next_study_date: {
+            start: nextStudyFrom ? `${nextStudyFrom}T00:00:00+08:00` : undefined,
+            end: nextStudyTo ? `${nextStudyTo}T23:59:59.999+08:00` : undefined,
+          },
+        }
+      : {}),
+  }
 }
 
 function retryAfterSeconds(value: string | null, now: () => Date): number | undefined {
@@ -86,13 +127,13 @@ function checkStatus(response: Response, now: () => Date): void {
 export function createMaiMemo(
   token: string | undefined,
   options: MaiMemoOptions = {},
-): StudyReader {
+): StudyReader & RecordReader {
   const credential = token?.trim()
   const send = options.fetch ?? ((url, init) => fetch(url, init))
   const now = options.now ?? (() => new Date())
   const timeoutMs = options.timeoutMs ?? 20_000
 
-  async function read(path: keyof typeof readRequests) {
+  async function read(path: ReadPath, requestBody: object = {}) {
     if (!credential) throw new StudyError('NOT_CONFIGURED')
 
     const controller = new AbortController()
@@ -113,7 +154,7 @@ export function createMaiMemo(
             Authorization: `Bearer ${credential}`,
             'Content-Type': 'application/json',
           },
-          body: readRequests[path],
+          body: JSON.stringify(requestBody),
           // 部分 Worker 不支持 error。让 fetch 停在首个响应，再由 checkStatus 拒绝 3xx。
           redirect: 'manual',
           signal: controller.signal,
@@ -159,7 +200,7 @@ export function createMaiMemo(
     },
 
     async words() {
-      const { data, fetchedAt } = await read('get_today_items')
+      const { data, fetchedAt } = await read('get_today_items', { limit: wordLimit })
       const result = wordsSchema.safeParse(data)
       if (!result.success) throw new StudyError('UPSTREAM_SCHEMA')
       const words = result.data.today_items.map((item) => ({
@@ -170,6 +211,37 @@ export function createMaiMemo(
         firstResponse: feedbackSchema.safeParse(item.first_response).data ?? null,
       }))
       return { words, coverage: 'unknown', fetchedAt }
+    },
+
+    async records(filter) {
+      const { data, fetchedAt } = await read('query_study_records', {
+        ...recordCriteria(filter),
+        limit: wordLimit,
+      })
+      const result = recordsSchema.safeParse(data)
+      if (!result.success) throw new StudyError('UPSTREAM_SCHEMA')
+      const records = result.data.records.map((record) => ({
+        vocId: record.voc_id,
+        spelling: record.voc_spelling,
+        addDate: record.add_date,
+        firstStudyDate: record.first_study_date,
+        lastStudyDate: record.last_study_date,
+        nextStudyDate: record.next_study_date,
+        lastResponse: feedbackSchema.safeParse(record.last_response).data ?? null,
+        studyCount: record.study_count,
+        tags: record.tags,
+      }))
+      return { records, fetchedAt }
+    },
+
+    async count(filter) {
+      const { data, fetchedAt } = await read('query_study_records', {
+        ...recordCriteria(filter),
+        as_count: true,
+      })
+      const result = recordsCountSchema.safeParse(data)
+      if (!result.success) throw new StudyError('UPSTREAM_SCHEMA')
+      return { count: result.data.count, fetchedAt }
     },
   }
 }
