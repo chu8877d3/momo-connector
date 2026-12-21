@@ -15,6 +15,14 @@ function page(rows: Snapshot[], now: Date) {
   const recent = rows.at(-1)
   const week = Array.from({ length: 7 }, (_, i) => beijingDate(now, i - 6))
   const byDate = new Map(rows.map((r) => [r.date, r]))
+  const first = rows[0]?.date
+  const gaps = week.slice(0, -1).filter((date) => first && date > first && !byDate.has(date))
+  const today = byDate.get(beijingDate(now))
+  const status = !today
+    ? '今天还没有快照。打开墨墨同步后，可以手动保存。'
+    : today.coverage === 'partial'
+      ? '今天的词表或首次反馈不全。同步后可以重新保存。'
+      : '今天已保存。之后又背了词，可以同步后再保存一次。'
   const max = Math.max(1, ...week.map((d) => byDate.get(d)?.finished ?? 0))
   const bars = week
     .map((date) => {
@@ -51,7 +59,9 @@ function page(rows: Snapshot[], now: Date) {
   dialog::backdrop{background:#173c3366}output{display:block;margin-top:.5rem}strong{font-size:.95rem}
   </style><main><a href="/">Momo Connector</a>
   <h1>学习历史</h1>
-  <p>${recent ? `最近采集于 ${recent.date} ${new Date(Date.parse(recent.capturedAt) + 28800000).toISOString().slice(11, 16)}（北京时间）` : '还没有快照。先打开墨墨同步，再保存今天的进度。'}</p>
+  ${recent ? `<p>最近采集于 ${recent.date} ${new Date(Date.parse(recent.capturedAt) + 28800000).toISOString().slice(11, 16)}（北京时间），墨墨的同步时间未知。</p>` : ''}
+  <p>${status} <a href="#save">管理快照</a></p>
+  ${gaps.length ? `<p>缺少 ${gaps.map((d) => d.slice(5)).join('、')} 的快照。请检查定时任务的运行记录。过去的日期无法补采。</p>` : ''}
   <section><h2>近七天完成词数</h2><div class="week">${bars}</div>
   <small>横线表示当天没有采集。每次保存都会更新当天的记录。</small></section>
   ${body ? `<section><h2>每日记录</h2><div class="scroll"><table><thead><tr><th>日期</th><th>完成 / 计划</th><th>学习时长</th><th>忘记</th><th>模糊</th><th>次日预计复习</th></tr></thead><tbody>${body}</tbody></table></div><p><small>忘记和模糊按已完成词的首次反馈统计。词表可能不全，次日安排也会随学习进度变化。</small></p></section>` : ''}
@@ -68,7 +78,9 @@ function page(rows: Snapshot[], now: Date) {
       const res=await fetch('/history/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Momo-Action':action},body:JSON.stringify({confirm:action})})
       if(res.ok){location.reload();return}
       const err=await res.json()
-      statusBox.textContent=err.message||'操作失败，请检查登录状态。'
+      statusBox.textContent=(err.message||'操作失败，请检查登录状态。')+
+        (err.code?'（'+err.code+'）':'')+
+        (err.retryAfterSeconds?' 建议等 '+err.retryAfterSeconds+' 秒再试。':'')
     }catch{statusBox.textContent='未能确认结果，请刷新后检查。'}
     document.querySelectorAll('button').forEach(b=>b.disabled=false)
   }

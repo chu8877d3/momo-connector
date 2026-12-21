@@ -72,7 +72,7 @@ function previousDate(date: string) {
   return beijingDate(new Date(`${date}T00:00:00Z`), -1)
 }
 
-async function readWindow(
+export async function readWindow(
   store: HistoryStore,
   input: z.infer<typeof historyInput>,
   now: Date,
@@ -134,7 +134,10 @@ export async function studyHistory(store: HistoryStore, input: unknown, now = ne
   const parsed = historyInput.safeParse(input)
   if (!parsed.success) throw new StudyError('INVALID_INPUT')
 
-  const { rows, window, prior } = await readWindow(store, parsed.data, now, true)
+  return summarizeWindow(await readWindow(store, parsed.data, now, true))
+}
+
+export function summarizeWindow({ rows, window, prior }: Awaited<ReturnType<typeof readWindow>>) {
   const summary = {
     finished: 0,
     total: 0,
@@ -186,6 +189,15 @@ export async function recurringWords(store: HistoryStore, input: unknown, now = 
 
   const { rows, window } = await readWindow(store, parsed.data, now)
   const { minDays = 2, limit = 20 } = parsed.data
+  const matches = rankRecurringWords(rows, minDays)
+  return recurringOutput.parse({
+    ...window,
+    matchedCount: matches.length,
+    words: matches.slice(0, limit),
+  })
+}
+
+export function rankRecurringWords(rows: Snapshot[], minDays: number) {
   const counts = new Map<string, z.infer<typeof recurringWord>>()
   for (const row of rows) {
     for (const { vocId, spelling, feedback } of firstWeakResponses(row)) {
@@ -197,12 +209,7 @@ export async function recurringWords(store: HistoryStore, input: unknown, now = 
       counts.set(vocId, word)
     }
   }
-  const matches = [...counts.values()]
+  return [...counts.values()]
     .filter((word) => word.days >= minDays)
     .sort((left, right) => right.days - left.days || left.vocId.localeCompare(right.vocId))
-  return recurringOutput.parse({
-    ...window,
-    matchedCount: matches.length,
-    words: matches.slice(0, limit),
-  })
 }

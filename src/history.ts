@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { countSchema, progressInput, StudyError } from './contracts.ts'
+import { countSchema, progressInput, StudyError, TemporaryReadError } from './contracts.ts'
 import { beijingDate } from './dates.ts'
 import type { RecordReader } from './records.ts'
 import { type StudyReader, uniqueWords } from './study.ts'
@@ -52,10 +52,25 @@ export async function captureSnapshot(
   const tomorrow = beijingDate(start, 1)
   // 即使墨墨授权失效，定时任务仍要清理过期记录。
   await store.prune?.()
+  let failed = false
+  async function read<T>(request: () => Promise<T>) {
+    try {
+      return await request()
+    } catch (error) {
+      if (!(error instanceof TemporaryReadError)) {
+        failed = true
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      if (failed) throw error
+      if (beijingDate(now()) !== date) throw new StudyError('CAPTURE_CHANGED')
+      return request()
+    }
+  }
   const [progress, items, forecast] = await Promise.all([
-    reader.progress(),
-    reader.words(),
-    reader.count({ nextStudyFrom: tomorrow, nextStudyTo: tomorrow }),
+    read(() => reader.progress()),
+    read(() => reader.words()),
+    read(() => reader.count({ nextStudyFrom: tomorrow, nextStudyTo: tomorrow })),
   ])
   const weak: Snapshot['weak'] = []
   let reviewed = 0

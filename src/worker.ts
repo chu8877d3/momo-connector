@@ -47,6 +47,7 @@ small{font-size:.9rem;color:#47685e}svg{display:block;margin-bottom:1.5rem}
 <section><h2>学习记录</h2><p>查一个词学过几次，或按标签、最近反馈和学习日期挑词练习。</p></section>
 <section><h2>复习安排</h2><p>从明天起最多查 30 天。每个词只统计下一次复习。</p></section>
 <section><h2>云词本和个人笔记</h2><p>按章节查看词本里的单词，也可以查自己写过的释义、例句和助记。</p></section>
+<section><h2>英语练习</h2><p>把今天忘记的词和熟悉的词搭配起来练习造句。换一组时，可以跳过刚练过的词。</p></section>
 <!--history-->
 <section><small>仅本人可用 · 只读访问墨墨 · 非官方项目<br>如果数据和 App 对不上，请先打开墨墨并同步。</small></section></main></html>`
 
@@ -58,7 +59,7 @@ export default {
         page.replace(
           '<!--history-->',
           env.DB
-            ? '<section><h2><a style="color:inherit" href="/history">学习历史 ↗</a></h2><p>查看近七天的变化，保存、导出或清除最近 90 天的快照。</p></section>'
+            ? '<section><h2><a style="color:inherit" href="/history">学习历史 ↗</a></h2><p>查看近七天的变化，保存、导出或清除最近 90 天的快照。在聊天里还能把本周学习情况和未来七天的复习安排放在一起看。</p></section>'
             : '',
         ),
         { headers: { 'content-type': 'text/html; charset=utf-8' } },

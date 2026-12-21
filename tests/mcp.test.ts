@@ -112,6 +112,7 @@ test('私有入口公布九个只读工具，输入校验和错误处理不会�
     const { tools } = await client.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
       'get_notepad_words',
+      'get_practice_candidates',
       'get_review_forecast',
       'get_study_overview',
       progress,
@@ -219,7 +220,12 @@ test('本地 stdio 能列出工具，缺少凭证时不提供模拟结果', asyn
   })
   try {
     await client.connect(transport)
-    expect((await client.listTools()).tools).toHaveLength(9)
+    expect((await client.listTools()).tools).toHaveLength(10)
+    const history = await client.callTool({
+      name: 'get_practice_candidates',
+      arguments: { sources: ['recurring'] },
+    })
+    expect(JSON.stringify(history.content)).toContain('HISTORY_UNAVAILABLE')
     const result = await client.callTool({ name: progress })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('NOT_CONFIGURED')

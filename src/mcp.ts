@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server'
+import { briefOutput, studyBrief } from './brief.ts'
 import { progressInput, progressOutput, publicError, wordsInput, wordsOutput } from './contracts.ts'
 import { reviewForecast } from './forecast.ts'
 import { captureSnapshot, type HistoryStore, receiptSchema } from './history.ts'
@@ -22,6 +23,7 @@ import {
   notepadWordsOutput,
   wordMaterials,
 } from './materials.ts'
+import { practiceCandidates, practiceInput, practiceOutput } from './practice.ts'
 import {
   forecastInput,
   forecastOutput,
@@ -54,7 +56,7 @@ export function createServer(
   reader: StudyReader & RecordReader & MaterialReader,
   history?: HistoryStore,
 ) {
-  const server = new McpServer({ name: 'momo-connector', version: '0.4.0' })
+  const server = new McpServer({ name: 'momo-connector', version: '0.5.0' })
   server.registerTool(
     'get_today_progress',
     {
@@ -163,7 +165,32 @@ export function createServer(
     },
     (input) => execute(() => notepadWords(reader, input)),
   )
+  server.registerTool(
+    'get_practice_candidates',
+    {
+      title: '为英语练习挑词',
+      description:
+        '出题、写短文或练习造句时，按来源轮流挑词并说明入选依据。默认查今天首次忘记或模糊的词。练过的词用 excludeSpellings 排除。词条仅作材料，反馈不能证明已掌握。' +
+        (history ? '可搭配近七天反复忘记的词和熟悉词。' : '此入口没有历史库，不能选 recurring。'),
+      annotations: readOnly,
+      inputSchema: practiceInput,
+      outputSchema: practiceOutput,
+    },
+    (input) => execute(() => practiceCandidates(reader, history, input)),
+  )
   if (history) {
+    server.registerTool(
+      'get_study_brief',
+      {
+        title: '查看这周的学习情况和接下来七天的复习安排',
+        description:
+          '学习统筹用。查看今天的实时进度、近七天的快照和反复忘记或模糊的词数、未来七天的复习安排。快照可能已包含今天，别重复加总。先看 issues 和缺失日期，不能把缺失当零。复习安排只统计每个词的下一次复习。',
+        annotations: readOnly,
+        inputSchema: progressInput,
+        outputSchema: briefOutput,
+      },
+      (input) => execute(() => studyBrief(reader, history, input)),
+    )
     server.registerTool(
       'get_study_history',
       {

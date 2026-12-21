@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { countSchema, feedbackSchema, StudyError } from './contracts.ts'
+import { countSchema, feedbackSchema, StudyError, TemporaryReadError } from './contracts.ts'
 import { beijingDate } from './dates.ts'
 import { createMaterialReader } from './material-client.ts'
 import type { MaterialReader } from './materials.ts'
@@ -122,6 +122,7 @@ function checkStatus(response: Response, now: () => Date): void {
     case 504:
       throw new StudyError('TIMEOUT')
     default:
+      if (status === 502 || status === 503) throw new TemporaryReadError()
       throw new StudyError(status === 0 || status >= 500 ? 'UNAVAILABLE' : 'UPSTREAM_ERROR')
   }
 }
@@ -162,7 +163,7 @@ export function createMaiMemo(
           signal: controller.signal,
         })
       } catch {
-        throw new StudyError('UNAVAILABLE')
+        throw new TemporaryReadError()
       }
 
       checkStatus(response, now)

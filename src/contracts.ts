@@ -58,6 +58,7 @@ export const wordsOutput = z.strictObject({
 })
 
 const errors = {
+  DATE_CHANGED: '查询时已过北京时间零点，请重新查询。',
   HISTORY_UNAVAILABLE: '暂时无法读写学习历史。请检查站点的数据库和迁移状态。',
   CAPTURE_CHANGED: '采集期间日期或进度发生变化，本次未保存。请同步后重试。',
   INVALID_INPUT: '请检查查询参数、筛选范围和互斥条件。',
@@ -82,6 +83,13 @@ export class StudyError extends Error {
     super(errors[code])
     this.code = code
     this.retryAfterSeconds = retryAfterSeconds
+  }
+}
+
+// 采集只补试连接中断和服务暂时不可用的请求。重定向也会报 UNAVAILABLE，但不能重试。
+export class TemporaryReadError extends StudyError {
+  constructor() {
+    super('UNAVAILABLE')
   }
 }
 

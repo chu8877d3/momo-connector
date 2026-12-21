@@ -83,6 +83,32 @@ test('仅保存已完成词的首次忘记和模糊，重复采集按时间保�
   expect(JSON.stringify(rows)).not.toContain('hidden')
   sql.close()
 })
+
+test('历史页只标注开始记录之后的空缺，今天可重采，历史词不进入页面', async () => {
+  const { db, sql } = database()
+  const store = historyStore(db)
+  const older = new Date(Date.now() - 2 * 86400000)
+  await captureSnapshot(
+    reader,
+    historyStore(db, () => older),
+    {},
+    () => older,
+  )
+  const page = async () =>
+    (
+      await worker.fetch(new Request(`${origin}/history`, { headers: owner }), {
+        DB: db,
+        MOMO_OWNER_DIGEST: digest,
+      })
+    ).text()
+  const html = await page()
+  expect(html).toContain('过去的日期无法补采')
+  expect(html).toContain('今天还没有快照')
+  expect(html).not.toContain('book')
+  await captureSnapshot(reader, store, {})
+  expect(await page()).toContain('今天已保存')
+  sql.close()
+})
 test('保留 90 个北京时间自然日，授权失效时照常清理，失败不覆盖原值', async () => {
   const { db, sql } = database()
   const store = historyStore(db, clock)
@@ -216,7 +242,7 @@ test('私有站点通过 MCP 保存并读回快照，删除操作不进入工具
   try {
     await client.connect(transport)
     const tools = (await client.listTools()).tools
-    expect(tools).toHaveLength(12)
+    expect(tools).toHaveLength(14)
     expect(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name)).toEqual([
       'capture_study_snapshot',
     ])
@@ -236,6 +262,21 @@ test('私有站点通过 MCP 保存并读回快照，删除操作不进入工具
         .structuredContent,
     ).toMatchObject({ matchedCount: 1 })
     expect(calls).toBe(3)
+    const practice = await client.callTool({
+      name: 'get_practice_candidates',
+      arguments: { sources: ['recurring', 'today'] },
+    })
+    expect(practice.structuredContent).toMatchObject({
+      words: [{ spelling: 'book', source: 'today', firstResponse: 'VAGUE' }],
+    })
+    const brief = await client.callTool({ name: 'get_study_brief' })
+    expect(brief.structuredContent).toMatchObject({
+      today: { finished: 1 },
+      history: { recurringCount: null, todaySnapshot: 'same_progress' },
+      forecast: null,
+      issues: [{ section: 'forecast', code: 'UPSTREAM_SCHEMA' }],
+    })
+    expect(calls).toBe(7)
   } finally {
     globalThis.fetch = original
     await client.close()
