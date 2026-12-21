@@ -1,0 +1,12 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+.local/
+*.log
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
